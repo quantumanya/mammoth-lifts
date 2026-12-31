@@ -9,9 +9,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;800;900&display=swap">
 <style>
 /* Green field = lifts you can ride. Slate field = nothing open, or the data is too old to trust. */
-:root{--open:#08663b;--idle:#33424d;--snow:#f3f7f6;--ink:#12231c;--stake:#ffc629;--pad:clamp(16px,2.6vw,64px)}
+:root{--cam:21vw;--open:#08663b;--idle:#33424d;--snow:#f3f7f6;--ink:#12231c;--stake:#ffc629;--pad:clamp(16px,2.6vw,64px)}
 *{box-sizing:border-box;min-width:0;margin:0}
-body{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--open);color:#fff;
+body{height:100vh;height:100dvh;display:grid;position:relative;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--open);color:#fff;
   font-family:Overpass,"Highway Gothic","Arial Narrow",Arial,sans-serif;font-weight:800;line-height:1.1;overflow:hidden;transition:background-color .6s}
 body.idle{background:var(--idle)}
 body.quiet{cursor:none}
@@ -49,23 +49,31 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 #wind button svg{width:1.1em;height:1.6em}
 /* Colored by gust speed. No green here, because green means open lifts. */
 .w0,.w1,.w2{color:var(--ink)}.w0{background:#cfe0ea}.w1{background:#ffe07a}.w2{background:#f79a3e}.w3{background:#c93426;color:#fff}.w4{background:#7b2ba3;color:#fff}
+/* Webcam in the top right corner. Invisible until it plays; body.cam makes the header and lifts leave room for it. */
+#cam{position:absolute;top:0;right:0;width:var(--cam);aspect-ratio:16/9;background:#000;opacity:0;pointer-events:none}
+.cam #cam{opacity:1;pointer-events:auto}
+#cam iframe{display:block;width:100%;height:100%;border:0}
+.cam header{padding-right:calc(var(--cam) + 1.6vw)}
+#lifts.around::before{content:"";grid-column:-2/-1;grid-row:1/span var(--rows)}
 /* Status, sound notice and countdown, between the headline and the clock */
 #info{flex:1;font-size:clamp(14px,1.9vh,28px);font-weight:600;line-height:1.25;text-align:right}
 #info.bad{background:var(--stake);color:var(--ink);font-weight:800;border-radius:.4em;padding:.45em .8em .3em}
 #info.bad #mute,#info.bad button{display:none}
 #info div{display:flex;justify-content:flex-end;align-items:center;gap:1em;margin-top:.1em}
-#mute{font-weight:800}
+#mute{font-weight:800;white-space:nowrap}
+#mute:not([hidden])~button{display:none}
 #count{font-size:1.35em;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
 button{font:inherit;color:inherit;background:none;border:2px solid;border-radius:.3em;padding:.2em .6em .05em;cursor:pointer}
 button:focus-visible{outline:3px solid var(--stake);outline-offset:2px}
 :fullscreen button,.quiet button{display:none}
 [hidden]{display:none!important}
-@media(max-width:700px){header{flex-wrap:wrap}h1{flex:1}h1,#clock{font-size:26px}#info{flex:1 0 100%;order:1;text-align:left}#info div{flex-wrap:wrap;justify-content:flex-start}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about{grid-column:1/-1;display:flex;gap:1.5em}#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}}
+@media(max-width:700px){.cam #cam{position:static;width:100%}.cam header{padding-right:var(--pad)}#lifts.around::before{display:none}header{flex-wrap:wrap}h1{flex:1}h1,#clock{font-size:26px}#info{flex:1 0 100%;order:1;text-align:left}#info div{flex-wrap:wrap;justify-content:flex-start}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about{grid-column:1/-1;display:flex;gap:1.5em}#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body class="idle">
-<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound is off. Click or press F to turn it on</span><button id="full" type="button">Full screen</button><span id="count"></span></div></div><time id="clock"></time></header>
+<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound off: click or press F</span><button id="full" type="button">Full screen</button><span id="count"></span></div></div><time id="clock"></time></header>
+<div id="cam" aria-label="Live Mammoth webcam"><div id="player"></div></div>
 <ul id="lifts"></ul>
 <p id="none" hidden>No lifts are open right now</p>
 <section id="next" hidden></section>
@@ -88,6 +96,19 @@ const WIND_STALE = 3;    // hours without a successful wind refresh before the f
 const GUSTS = [32, 56, 72, 93]; // km/h where the color steps up; 72 and 93 (45 and 58 mph) are typical advisory and warning levels
 const SNOW_TOP = 5;      // cm per hour that gets the full pink; less snow shades back through lavender to light blue
 const SNOW_COLORS = [[191, 230, 255], [214, 200, 255], [255, 158, 203]]; // light blue, lavender, pink
+
+// Mammoth's own live streams on YouTube, as embedded on its webcam page. The first is the default; W steps through them.
+// If Mammoth restarts a stream it gets a new id: copy it from mammothmountain.com/on-the-mountain/mammoth-webcam
+const CAMS = [
+  'Q1mIJCvtx-8', // Main Lodge
+  'jFK8bVYad0M', // McCoy Station
+  'awxz_oIlJE0', // The Summit
+  'xaf6OzA-i6M', // Chair 14 Outpost
+  '9--ZgYEZBhk', // Canyon Lodge
+  'BH-9QONvk1A', // Eagle Lodge
+  'MwHWDokyUhw', // The Village
+  'gelXqzE1Xi0', // Unbound Main Park
+];
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -201,7 +222,7 @@ function draw() {
   const info = $('info');
   if (!lifts) {
     const preview = failed && (blocked || self !== top);
-    $('title').textContent = preview ? 'This is only a preview' : failed ? 'Can\u2019t reach Mammoth\u2019s lift status' : 'Checking the lifts';
+    $('title').textContent = preview ? 'This is only a preview' : failed ? 'Can\u2019t reach Mammoth' : 'Checking the lifts';
     $('none').hidden = !preview;
     if (preview) $('none').textContent = 'Download this file and open it in Chrome or Safari to see live lifts';
     $('status').textContent = preview ? 'Previews can\u2019t load live data.' : failed ? navigator.onLine ? 'Online, but the request failed: ' + reason : 'This device is offline. Check the Wi-Fi.' : 'Contacting Mammoth';
@@ -209,7 +230,7 @@ function draw() {
     return;
   }
   const open = lifts.filter(l => l.status === 'open');
-  $('title').textContent = stale ? 'Lift status is out of date' : `${open.length} of ${lifts.length} lifts open`;
+  $('title').textContent = stale ? 'Lift status out of date' : `${open.length} of ${lifts.length} lifts open`;
   document.body.classList.toggle('idle', stale || !open.length);
   $('none').hidden = open.length > 0;
   $('none').textContent = 'No lifts are open right now';
@@ -239,8 +260,8 @@ function draw() {
 
   info.classList.toggle('bad', failed);
   $('status').textContent = failed
-    ? `Connection lost. Showing lift status from ${time(lastGood)}. Trying again every minute.`
-    : `Checked ${time(lastGood)}` + (feedTime ? `. Mammoth last updated its report ${time(feedTime)}` : '');
+    ? `Connection lost. Showing ${time(lastGood)} status`
+    : `Checked ${time(lastGood)}` + (feedTime ? `. Mammoth updated ${time(feedTime)}` : '');
   fit();
 }
 
@@ -249,14 +270,29 @@ function fit() {
   const ul = $('lifts'), items = [...ul.children];
   if (!items.length || innerWidth <= 700) return;
   const fits = () => items.every(li => li.scrollHeight <= li.clientHeight + 1 && li.scrollWidth <= li.clientWidth + 1 && li.lastChild.offsetHeight <= li.clientHeight * .94);
+  // The webcam hangs down over the top right of the list. With one column every row stops short of it;
+  // with more, it takes the place of the first few cells in the last column.
+  const cam = document.body.classList.contains('cam') && $('cam').getBoundingClientRect();
+  ul.style.paddingRight = '';
+  const box = ul.getBoundingClientRect(), css = getComputedStyle(ul), pad = parseFloat(css.paddingRight), colGap = parseFloat(css.columnGap);
+  const down = cam ? cam.bottom - box.top + 10 : 0, across = cam ? box.right - pad - cam.left + 10 : 0;
+  const lay = cols => {
+    let rows = 1;
+    if (down > 0 && cols > 1) while (rows < 30 && rows * box.height / Math.max(rows, Math.ceil((items.length + rows) / cols)) < down) rows++;
+    ul.classList.toggle('around', down > 0 && cols > 1);
+    ul.style.setProperty('--rows', rows);
+    ul.style.paddingRight = down > 0 && cols === 1 ? pad + across + 'px' : '';
+    ul.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+  };
   let best = {size:0, cols:1};
   for (let cols = 1; cols <= Math.min(6, items.length); cols++) {
-    ul.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+    if (cols > 1 && down > 0 && (box.width - 2 * pad - (cols - 1) * colGap) / cols < across) break;
+    lay(cols);
     let lo = 8, hi = innerHeight * .2;
     for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; ul.style.fontSize = mid + 'px'; fits() ? lo = mid : hi = mid; }
     if (lo > best.size * 1.02) best = {size:lo, cols};
   }
-  ul.style.gridTemplateColumns = `repeat(${best.cols},minmax(0,1fr))`;
+  lay(best.cols);
   ul.style.fontSize = best.size + 'px';
 }
 
@@ -376,6 +412,51 @@ check(); tick(); setInterval(tick, 1000);
 addEventListener('resize', fit);
 addEventListener('online', check);
 document.fonts?.ready.then(fit);
+
+// ---- Webcam. Kept apart from everything else: if it can't play, the board simply closes the gap ----
+let player = null, camAt = 0, camMisses = 0, camFails = 0;
+try { camAt = Math.max(0, CAMS.indexOf(localStorage.getItem('cam'))); } catch {}
+const showCam = on => { if (document.body.classList.contains('cam') !== on) { document.body.classList.toggle('cam', on); fit(); } };
+const camPlays = () => { camMisses = camFails = 0; showCam(true); };
+function nextCam() {
+  camAt = (camAt + 1) % CAMS.length; camMisses = 0;
+  player.loadVideoById(CAMS[camAt]);
+}
+const camFailed = () => { showCam(false); camFails++; nextCam(); };
+function startCam() {
+  player = new YT.Player('player', {
+    host: 'https://www.youtube-nocookie.com', videoId: CAMS[camAt], width: '100%', height: '100%',
+    playerVars: {autoplay:1, mute:1, controls:0, disablekb:1, fs:0, playsinline:1, rel:0},
+    events: {
+      onReady: e => { e.target.mute(); e.target.playVideo(); },
+      onStateChange: e => { if (e.data === 1) camPlays(); }, // 1 is playing
+      onError: () => { camMisses = 99; } // the check below moves on, at its own pace
+    }
+  });
+}
+function loadCam() {
+  if (window.YT?.Player) return startCam();
+  window.onYouTubeIframeAPIReady = startCam;
+  const s = make('script'); s.src = 'https://www.youtube.com/iframe_api'; s.async = true;
+  s.onerror = () => { s.remove(); setTimeout(loadCam, 300000); };
+  document.head.append(s);
+}
+loadCam();
+setInterval(() => {
+  if (!player?.getPlayerState) return;
+  if (player.getPlayerState() === 1) return camPlays();
+  camMisses++;
+  if (camMisses < 99) player.playVideo();
+  // Three checks (45 seconds) to recover, then the next camera. Once all have failed, wait 5 minutes between tries.
+  if (camMisses >= (camFails < CAMS.length ? 3 : 20) && !(camMisses >= 99 && camFails >= CAMS.length && camMisses < 119)) camFailed();
+}, 15000);
+addEventListener('keydown', e => {
+  if (e.key.toLowerCase() !== 'w' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !player?.loadVideoById) return;
+  nextCam();
+  try { localStorage.setItem('cam', CAMS[camAt]); } catch {}
+});
+// Clicking the video would send later key presses to YouTube, so take the keyboard back
+addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME') { document.activeElement.blur(); focus(); } }, 300));
 
 // Full screen, hidden cursor, and keeping the display awake
 const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
