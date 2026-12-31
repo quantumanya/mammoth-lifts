@@ -28,7 +28,9 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 .wait{background:#ffffff2e;border-radius:.2em;padding:.16em .4em .06em;font-weight:800;white-space:nowrap}
 #none{align-self:center;padding:0 var(--pad);font-size:clamp(32px,10vh,150px);font-weight:900;max-width:14em}
 #next{background:#2b3033;color:#fff;padding:1.7vh var(--pad) 1.3vh;font-size:clamp(17px,2.9vh,44px);font-weight:600;line-height:1.35}
-#next p{display:flex;gap:1em}
+#next{display:flex;align-items:center;gap:1em}#later{flex:1}#next p{display:flex;gap:1em}
+#full{flex:none;font-size:.8em;font-weight:800}
+:fullscreen #next:has(#later:empty){display:none} /* nothing expected and no button to show */
 #next strong{flex:none;font-weight:900;min-width:5.2em}
 #next span span{white-space:nowrap;margin-right:1.1em;display:inline-block}
 #wind{background:#000;color:#fff;padding:1.1vh var(--pad) 1.5vh;display:grid;grid-template-columns:.95fr .34fr repeat(12,minmax(0,1fr)) .34fr;gap:.4vw;font-size:clamp(14px,2.1vh,34px);line-height:1.15}
@@ -66,29 +68,28 @@ header{grid-area:head}#lifts,#none{grid-area:list}#next{grid-area:next}#wind{gri
 .cam #info{grid-area:2/1/auto/-1;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25em 1em;text-align:left;font-size:min(2.1vh,calc(var(--cam)*.024))}
 .cam #info div{display:contents}
 .cam #count{grid-area:1/2;text-align:right}
-.cam #mute,.cam #full{grid-row:2;justify-self:start}
+.cam #mute{grid-row:2;justify-self:start}
 /* Status, sound notice and countdown, between the headline and the clock */
 #info{flex:1;font-size:clamp(14px,1.9vh,28px);font-weight:600;line-height:1.25;text-align:right}
 #info.bad{background:var(--stake);color:var(--ink);font-weight:800;border-radius:.4em;padding:.45em .8em .3em}
-#info.bad #mute,#info.bad button{display:none}
+#info.bad #mute{display:none}
 #info div{display:flex;justify-content:flex-end;align-items:center;gap:1em;margin-top:.1em}
 #mute{font-weight:800;white-space:nowrap}
-#mute:not([hidden])~button{display:none}
 #count{font-size:1.35em;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
 button{font:inherit;color:inherit;background:none;border:2px solid;border-radius:.3em;padding:.2em .6em .05em;cursor:pointer}
 button:focus-visible{outline:3px solid var(--stake);outline-offset:2px}
-:fullscreen button,.quiet button{display:none}
+:fullscreen #full{display:none}.quiet #full{visibility:hidden}
 [hidden]{display:none!important}
 @media(max-width:700px){.cam,.cam.many{grid-template:'head' auto 'cam' auto 'list' auto 'next' auto 'wind' auto/minmax(0,1fr)}.cam h1,.cam #clock{font-size:26px}.cam #info{font-size:14px}header{flex-wrap:wrap}h1{flex:1}h1,#clock{font-size:26px}#info{flex:1 0 100%;order:1;text-align:left}#info div{flex-wrap:wrap;justify-content:flex-start}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about{grid-column:1/-1;display:flex;gap:1.5em}#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body class="idle">
-<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound off: click or press F</span><button id="full" type="button">Full screen</button><span id="count"></span></div></div><time id="clock"></time></header>
+<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound off: click or press F</span><span id="count"></span></div></div><time id="clock"></time></header>
 <div id="cam" aria-label="Live Mammoth webcam"><div id="player"></div></div>
 <ul id="lifts"></ul>
 <p id="none" hidden>No lifts are open right now</p>
-<section id="next" hidden></section>
+<section id="next"><div id="later"></div><button id="full" type="button">Full screen</button></section>
 <section id="wind" aria-label="Hourly snow and wind forecast" hidden></section>
 
 <script>
@@ -263,8 +264,7 @@ function draw() {
   // Everything that is neither open nor closed: expected, on hold, and so on
   const groups = new Map();
   for (const l of lifts) if (l.status !== 'open' && l.status !== 'closed' && l.label) groups.set(l.label, [...(groups.get(l.label) || []), l.name]);
-  $('next').hidden = !groups.size;
-  $('next').replaceChildren(...[...groups].map(([label, names]) => {
+  $('later').replaceChildren(...[...groups].map(([label, names]) => {
     const p = make('p'), list = make('span');
     list.append(...names.flatMap(n => [make('span', '', n), ' ']));
     p.append(make('strong', '', label), list);
