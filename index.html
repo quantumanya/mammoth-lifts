@@ -33,6 +33,7 @@ h1{font-size:clamp(26px,5.4vh,80px);font-weight:900}
 footer{background:var(--snow);color:#3d5048;padding:.6vh var(--pad) 1.4vh;font-size:clamp(14px,1.9vh,28px);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:1em}
 footer.bad{background:var(--stake);color:var(--ink);font-weight:800;padding-top:1.4vh}
 #status{flex:1}
+#mute{font-weight:800;color:var(--ink);white-space:nowrap}
 #count{font-size:1.35em;font-weight:800;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
 button{font:inherit;color:inherit;background:none;border:2px solid;border-radius:.3em;padding:.35em .7em .2em;cursor:pointer}
 button:focus-visible{outline:3px solid var(--open);outline-offset:2px}
@@ -47,7 +48,7 @@ button:focus-visible{outline:3px solid var(--open);outline-offset:2px}
 <ul id="lifts"></ul>
 <p id="none" hidden>No lifts are open right now</p>
 <section id="next" hidden></section>
-<footer id="foot"><span id="status">Contacting Mammoth</span><button id="full" type="button">Full screen</button><span id="count"></span></footer>
+<footer id="foot"><span id="status">Contacting Mammoth</span><span id="mute" hidden>Sound is off. Click or press F to turn it on</span><button id="full" type="button">Full screen</button><span id="count"></span></footer>
 
 <script>
 {
@@ -91,7 +92,13 @@ async function check() {
     const d = parseDate(data.LastUpdate);
     feedTime = isNaN(d) ? null : d;
     const now = new Set(lifts.filter(l => l.status === 'open').map(l => l.id));
-    if (before) for (const id of now) if (!before.has(id)) openedAt.set(id, Date.now());
+    if (before) {
+      const opened = [...now].filter(id => !before.has(id));
+      // Closed means it was open and the feed now says otherwise (closed, on hold...), not that it dropped out of the feed
+      const closed = lifts.some(l => before.has(l.id) && !now.has(l.id));
+      for (const id of opened) openedAt.set(id, Date.now());
+      announce(opened.length > 0, closed);
+    }
     for (const id of openedAt.keys()) if (!now.has(id)) openedAt.delete(id);
     before = now; lastGood = Date.now(); failed = false;
   } catch (e) { failed = true; reason = e.name === 'AbortError' ? 'timed out' : e.message; console.warn('Lift check failed:', e.message); }
@@ -99,6 +106,41 @@ async function check() {
   nextAt = Date.now() + (!failed ? EVERY : lifts ? RETRY : 10) * 1000;
   checking = false;
   draw(); count();
+}
+
+// ---- Sounds: rising bells when a lift opens, two low falling notes when one closes ----
+const OPENED = {type:'sine', gap:.16, ring:1.6, notes:[523, 659, 784, 1047]};
+const CLOSED = {type:'triangle', gap:.45, ring:1.1, notes:[440, 294]};
+
+function chime(ac, sound, at) {
+  sound.notes.forEach((hz, i) => {
+    const t = at + i * sound.gap, osc = ac.createOscillator(), vol = ac.createGain();
+    osc.type = sound.type; osc.frequency.value = hz;
+    vol.gain.setValueAtTime(0, t);
+    vol.gain.linearRampToValueAtTime(.3, t + .015);
+    vol.gain.exponentialRampToValueAtTime(.001, t + sound.ring);
+    osc.connect(vol).connect(ac.destination);
+    osc.start(t); osc.stop(t + sound.ring);
+  });
+  return at + (sound.notes.length - 1) * sound.gap + sound.ring;
+}
+
+// Browsers keep a page silent until someone clicks or presses a key, so say so on screen until then
+const Audio = window.AudioContext || window.webkitAudioContext, audio = Audio ? new Audio() : null;
+const soundState = () => { $('mute').hidden = !audio || audio.state === 'running'; };
+const unlock = () => { if (audio && audio.state !== 'running') audio.resume().catch(() => {}); };
+if (audio) {
+  audio.onstatechange = soundState;
+  for (const e of ['click', 'keydown', 'touchend']) addEventListener(e, unlock);
+  setTimeout(soundState, 1000);
+}
+
+function announce(opened, closed) {
+  if (!audio || !(opened || closed)) return;
+  if (audio.state !== 'running') { unlock(); return; } // skip it: a queued sound would play late and mislead
+  let at = audio.currentTime + .05;
+  if (opened) at = chime(audio, OPENED, at);
+  if (closed) chime(audio, CLOSED, at);
 }
 
 function draw() {
