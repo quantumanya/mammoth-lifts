@@ -9,9 +9,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;800;900&display=swap">
 <style>
 /* Green field = lifts you can ride. Slate field = nothing open, or the data is too old to trust. */
-:root{--cam:21vw;--open:#08663b;--idle:#33424d;--snow:#f3f7f6;--ink:#12231c;--stake:#ffc629;--pad:clamp(16px,2.6vw,64px)}
+:root{--cam:50vw;--open:#08663b;--idle:#33424d;--snow:#f3f7f6;--ink:#12231c;--stake:#ffc629;--pad:clamp(16px,2.6vw,64px)}
 *{box-sizing:border-box;min-width:0;margin:0}
-body{height:100vh;height:100dvh;display:grid;position:relative;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--open);color:#fff;
+body{height:100vh;height:100dvh;display:grid;position:relative;grid-template:'head' auto 'list' minmax(0,1fr) 'next' auto 'wind' auto/minmax(0,1fr);background:var(--open);color:#fff;
   font-family:Overpass,"Highway Gothic","Arial Narrow",Arial,sans-serif;font-weight:800;line-height:1.1;overflow:hidden;transition:background-color .6s}
 body.idle{background:var(--idle)}
 body.quiet{cursor:none}
@@ -49,12 +49,24 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 #wind button svg{width:1.1em;height:1.6em}
 /* Colored by gust speed. No green here, because green means open lifts. */
 .w0,.w1,.w2{color:var(--ink)}.w0{background:#cfe0ea}.w1{background:#ffe07a}.w2{background:#f79a3e}.w3{background:#c93426;color:#fff}.w4{background:#7b2ba3;color:#fff}
-/* Webcam in the top right corner. Invisible until it plays; body.cam makes the header and lifts leave room for it. */
-#cam{position:absolute;top:0;right:0;width:var(--cam);aspect-ratio:16/9;background:#000;opacity:0;pointer-events:none}
-.cam #cam{opacity:1;pointer-events:auto}
+header{grid-area:head}#lifts,#none{grid-area:list}#next{grid-area:next}#wind{grid-area:wind}
+/* The webcam loads out of sight. Once it plays, body.cam splits the main area: lifts on the left, and on the right
+   the webcam with the headline, clock and status under it. Without a webcam those go back across the top. */
+#cam{position:absolute;top:0;right:0;width:21vw;aspect-ratio:16/9;background:#000;opacity:0;pointer-events:none}
 #cam iframe{display:block;width:100%;height:100%;border:0}
-.cam header{padding-right:calc(var(--cam) + 1.6vw)}
-#lifts.around::before{content:"";grid-column:-2/-1;grid-row:1/span var(--rows)}
+.cam{grid-template:'list cam' auto 'list head' minmax(0,1fr) 'next next' auto 'wind wind' auto/minmax(0,1fr) var(--cam)}
+.cam.many{--cam:44vw} /* a long list needs the width more */
+.cam #cam{position:static;grid-area:cam;width:auto;opacity:1;pointer-events:auto}
+.cam #lifts{padding-top:1.2vh;padding-right:1.6vw}
+.cam header{display:grid;grid-template-columns:auto auto;justify-content:space-between;align-content:center;gap:2.2vh 1.5vw;padding:1vh 1.6vw;background:#0003}
+.cam h1,.cam #clock{font-size:min(5.4vh,calc(var(--cam)*.062))}
+.cam h1{white-space:nowrap}.cam #clock{justify-self:end}
+.cam header:has(.bad) h1{font-size:min(4.4vh,calc(var(--cam)*.049))} /* the failure headlines are longer */
+.cam #none{font-size:min(9vh,5vw)}
+.cam #info{grid-area:2/1/auto/-1;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25em 1em;text-align:left;font-size:min(2.1vh,calc(var(--cam)*.024))}
+.cam #info div{display:contents}
+.cam #count{grid-area:1/2;text-align:right}
+.cam #mute,.cam #full{grid-row:2;justify-self:start}
 /* Status, sound notice and countdown, between the headline and the clock */
 #info{flex:1;font-size:clamp(14px,1.9vh,28px);font-weight:600;line-height:1.25;text-align:right}
 #info.bad{background:var(--stake);color:var(--ink);font-weight:800;border-radius:.4em;padding:.45em .8em .3em}
@@ -67,7 +79,7 @@ button{font:inherit;color:inherit;background:none;border:2px solid;border-radius
 button:focus-visible{outline:3px solid var(--stake);outline-offset:2px}
 :fullscreen button,.quiet button{display:none}
 [hidden]{display:none!important}
-@media(max-width:700px){.cam #cam{position:static;width:100%}.cam header{padding-right:var(--pad)}#lifts.around::before{display:none}header{flex-wrap:wrap}h1{flex:1}h1,#clock{font-size:26px}#info{flex:1 0 100%;order:1;text-align:left}#info div{flex-wrap:wrap;justify-content:flex-start}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about{grid-column:1/-1;display:flex;gap:1.5em}#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}}
+@media(max-width:700px){.cam,.cam.many{grid-template:'head' auto 'cam' auto 'list' auto 'next' auto 'wind' auto/minmax(0,1fr)}.cam h1,.cam #clock{font-size:26px}.cam #info{font-size:14px}header{flex-wrap:wrap}h1{flex:1}h1,#clock{font-size:26px}#info{flex:1 0 100%;order:1;text-align:left}#info div{flex-wrap:wrap;justify-content:flex-start}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about{grid-column:1/-1;display:flex;gap:1.5em}#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -223,8 +235,8 @@ function draw() {
   if (!lifts) {
     const preview = failed && (blocked || self !== top);
     $('title').textContent = preview ? 'This is only a preview' : failed ? 'Can\u2019t reach Mammoth' : 'Checking the lifts';
-    $('none').hidden = !preview;
-    if (preview) $('none').textContent = 'Download this file and open it in Chrome or Safari to see live lifts';
+    $('none').hidden = !preview && !failed;
+    $('none').textContent = preview ? 'Download this file and open it in Chrome or Safari to see live lifts' : 'Can\u2019t load the lifts right now';
     $('status').textContent = preview ? 'Previews can\u2019t load live data.' : failed ? navigator.onLine ? 'Online, but the request failed: ' + reason : 'This device is offline. Check the Wi-Fi.' : 'Contacting Mammoth';
     info.classList.toggle('bad', failed);
     return;
@@ -235,6 +247,7 @@ function draw() {
   $('none').hidden = open.length > 0;
   $('none').textContent = 'No lifts are open right now';
   $('lifts').hidden = !open.length;
+  document.body.classList.toggle('many', open.length > 12);
 
   $('lifts').replaceChildren(...open.map(l => {
     const li = make('li'), sign = make('span', 'sign'), text = make('span'), num = l.name.match(/\b\d+\b/);
@@ -270,29 +283,14 @@ function fit() {
   const ul = $('lifts'), items = [...ul.children];
   if (!items.length || innerWidth <= 700) return;
   const fits = () => items.every(li => li.scrollHeight <= li.clientHeight + 1 && li.scrollWidth <= li.clientWidth + 1 && li.lastChild.offsetHeight <= li.clientHeight * .94);
-  // The webcam hangs down over the top right of the list. With one column every row stops short of it;
-  // with more, it takes the place of the first few cells in the last column.
-  const cam = document.body.classList.contains('cam') && $('cam').getBoundingClientRect();
-  ul.style.paddingRight = '';
-  const box = ul.getBoundingClientRect(), css = getComputedStyle(ul), pad = parseFloat(css.paddingRight), colGap = parseFloat(css.columnGap);
-  const down = cam ? cam.bottom - box.top + 10 : 0, across = cam ? box.right - pad - cam.left + 10 : 0;
-  const lay = cols => {
-    let rows = 1;
-    if (down > 0 && cols > 1) while (rows < 30 && rows * box.height / Math.max(rows, Math.ceil((items.length + rows) / cols)) < down) rows++;
-    ul.classList.toggle('around', down > 0 && cols > 1);
-    ul.style.setProperty('--rows', rows);
-    ul.style.paddingRight = down > 0 && cols === 1 ? pad + across + 'px' : '';
-    ul.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
-  };
   let best = {size:0, cols:1};
   for (let cols = 1; cols <= Math.min(6, items.length); cols++) {
-    if (cols > 1 && down > 0 && (box.width - 2 * pad - (cols - 1) * colGap) / cols < across) break;
-    lay(cols);
+    ul.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
     let lo = 8, hi = innerHeight * .2;
     for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; ul.style.fontSize = mid + 'px'; fits() ? lo = mid : hi = mid; }
     if (lo > best.size * 1.02) best = {size:lo, cols};
   }
-  lay(best.cols);
+  ul.style.gridTemplateColumns = `repeat(${best.cols},minmax(0,1fr))`;
   ul.style.fontSize = best.size + 'px';
 }
 
