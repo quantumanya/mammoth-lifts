@@ -27,7 +27,7 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 .new{display:inline-block;background:var(--stake);color:var(--ink);border-radius:.2em;padding:.16em .4em .06em;font-weight:800}
 .wait{background:#ffffff2e;border-radius:.2em;padding:.16em .4em .06em;font-weight:800;white-space:nowrap}
 #none{align-self:center;padding:0 var(--pad);font-size:clamp(32px,10vh,150px);font-weight:900;max-width:14em}
-#next{background:#2b3033;color:#fff;padding:1.7vh var(--pad) 1.3vh;font-size:clamp(17px,2.9vh,44px);font-weight:600;line-height:1.35}
+#next{background:#2b3033;color:#fff;padding:1.7vh var(--pad) 1.3vh;font-size:clamp(15px,2.4vh,36px);font-weight:600;line-height:1.35}
 #next{display:flex;align-items:center;gap:1em}#later{flex:1}#next p{display:flex;gap:1em}
 #full{flex:none;font-size:.8em;font-weight:800}
 :fullscreen #next:has(#later:empty){display:none} /* nothing expected and no button to show */
@@ -52,11 +52,11 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 /* Colored by gust speed. No green here, because green means open lifts. */
 .w0,.w1,.w2{color:var(--ink)}.w0{background:#cfe0ea}.w1{background:#ffe07a}.w2{background:#f79a3e}.w3{background:#c93426;color:#fff}.w4{background:#7b2ba3;color:#fff}
 header{grid-area:head}#lifts,#none{grid-area:list}#next{grid-area:next}#wind{grid-area:wind}
-/* The webcam loads out of sight. Once it plays, body.cam splits the main area: lifts on the left, and on the right
-   the webcam with the headline, clock and status under it. Without a webcam those go back across the top. */
+/* The webcam loads out of sight. Once it plays, body.cam splits the main area: lifts and what's expected on the left, and on
+   the right the webcam with the headline, clock, status and camera buttons under it. Without a webcam those go back across the top. */
 #cam{position:absolute;top:0;right:0;width:21vw;aspect-ratio:16/9;background:#000;opacity:0;pointer-events:none}
 #cam iframe{display:block;width:100%;height:100%;border:0}
-.cam{grid-template:'list cam' auto 'list head' minmax(0,1fr) 'next next' auto 'wind wind' auto/minmax(0,1fr) var(--cam)}
+.cam{grid-template:'list cam' auto 'list head' minmax(0,1fr) 'next head' auto 'wind wind' auto/minmax(0,1fr) var(--cam)}
 .cam.many{--cam:44vw} /* a long list needs the width more */
 .cam #cam{position:static;grid-area:cam;width:auto;opacity:1;pointer-events:auto}
 .cam #lifts{padding-top:1.2vh;padding-right:1.6vw}
@@ -64,6 +64,11 @@ header{grid-area:head}#lifts,#none{grid-area:list}#next{grid-area:next}#wind{gri
 .cam h1,.cam #clock{font-size:min(5.4vh,calc(var(--cam)*.062))}
 .cam h1{white-space:nowrap}.cam #clock{justify-self:end}
 .cam header:has(.bad) h1{font-size:min(4.4vh,calc(var(--cam)*.049))} /* the failure headlines are longer */
+.cam #next{padding-right:1.6vw}
+#cams{display:none}
+.cam #cams{grid-area:3/1/auto/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4em;font-size:min(2.1vh,calc(var(--cam)*.022))}
+#cams button{min-height:max(4.6vh,40px);padding:.15em .2em 0;border:0;background:#ffffff24;font-weight:700;white-space:nowrap}
+#cams [aria-pressed=true]{background:#fff;color:var(--ink)}
 .cam #none{font-size:min(9vh,5vw)}
 .cam #info{grid-area:2/1/auto/-1;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25em 1em;text-align:left;font-size:min(2.1vh,calc(var(--cam)*.024))}
 .cam #info div{display:contents}
@@ -85,7 +90,7 @@ button:focus-visible{outline:3px solid var(--stake);outline-offset:2px}
 </style>
 </head>
 <body class="idle">
-<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound off: click or press F</span><span id="count"></span></div></div><time id="clock"></time></header>
+<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound off: click or press F</span><span id="count"></span></div></div><time id="clock"></time><div id="cams" role="group" aria-label="Choose a webcam"></div></header>
 <div id="cam" aria-label="Live Mammoth webcam"><div id="player"></div></div>
 <ul id="lifts"></ul>
 <p id="none" hidden>No lifts are open right now</p>
@@ -110,17 +115,17 @@ const GUSTS = [32, 56, 72, 93]; // km/h where the color steps up; 72 and 93 (45 
 const SNOW_TOP = 5;      // cm per hour that gets the full pink; less snow shades back through lavender to light blue
 const SNOW_COLORS = [[191, 230, 255], [214, 200, 255], [255, 158, 203]]; // light blue, lavender, pink
 
-// Mammoth's own live streams on YouTube, as embedded on its webcam page. The first is the default; W steps through them.
+// Mammoth's own live streams on YouTube, as embedded on its webcam page. The first is the default; the buttons pick one and W steps through them.
 // If Mammoth restarts a stream it gets a new id: copy it from mammothmountain.com/on-the-mountain/mammoth-webcam
 const CAMS = [
-  'Q1mIJCvtx-8', // Main Lodge
-  'jFK8bVYad0M', // McCoy Station
-  'awxz_oIlJE0', // The Summit
-  'xaf6OzA-i6M', // Chair 14 Outpost
-  '9--ZgYEZBhk', // Canyon Lodge
-  'BH-9QONvk1A', // Eagle Lodge
-  'MwHWDokyUhw', // The Village
-  'gelXqzE1Xi0', // Unbound Main Park
+  ['Q1mIJCvtx-8', 'Main Lodge'],
+  ['jFK8bVYad0M', 'McCoy Station'],
+  ['awxz_oIlJE0', 'Summit'],
+  ['xaf6OzA-i6M', 'Outpost'],
+  ['9--ZgYEZBhk', 'Canyon Lodge'],
+  ['BH-9QONvk1A', 'Eagle Lodge'],
+  ['MwHWDokyUhw', 'The Village'],
+  ['gelXqzE1Xi0', 'Unbound Park'],
 ];
 
 const $ = id => document.getElementById(id);
@@ -413,17 +418,26 @@ document.fonts?.ready.then(fit);
 
 // ---- Webcam. Kept apart from everything else: if it can't play, the board simply closes the gap ----
 let player = null, camAt = 0, camMisses = 0, camFails = 0;
-try { camAt = Math.max(0, CAMS.indexOf(localStorage.getItem('cam'))); } catch {}
+try { camAt = Math.max(0, CAMS.findIndex(c => c[0] === localStorage.getItem('cam'))); } catch {}
 const showCam = on => { if (document.body.classList.contains('cam') !== on) { document.body.classList.toggle('cam', on); fit(); } };
 const camPlays = () => { camMisses = camFails = 0; showCam(true); };
-function nextCam() {
-  camAt = (camAt + 1) % CAMS.length; camMisses = 0;
-  player.loadVideoById(CAMS[camAt]);
+const markCam = () => [...$('cams').children].forEach((b, i) => b.setAttribute('aria-pressed', i === camAt));
+function playCam(i) {
+  camAt = i; camMisses = 0; markCam();
+  player.loadVideoById(CAMS[i][0]);
 }
+const nextCam = () => playCam((camAt + 1) % CAMS.length);
+const saveCam = () => { try { localStorage.setItem('cam', CAMS[camAt][0]); } catch {} };
+$('cams').append(...CAMS.map(([, name], i) => {
+  const b = make('button', '', name); b.type = 'button';
+  b.onclick = () => { if (i !== camAt && player?.loadVideoById) { playCam(i); saveCam(); } };
+  return b;
+}));
+markCam();
 const camFailed = () => { showCam(false); camFails++; nextCam(); };
 function startCam() {
   player = new YT.Player('player', {
-    host: 'https://www.youtube-nocookie.com', videoId: CAMS[camAt], width: '100%', height: '100%',
+    host: 'https://www.youtube-nocookie.com', videoId: CAMS[camAt][0], width: '100%', height: '100%',
     playerVars: {autoplay:1, mute:1, controls:0, disablekb:1, fs:0, playsinline:1, rel:0},
     events: {
       onReady: e => { e.target.mute(); e.target.playVideo(); },
@@ -450,8 +464,7 @@ setInterval(() => {
 }, 15000);
 addEventListener('keydown', e => {
   if (e.key.toLowerCase() !== 'w' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !player?.loadVideoById) return;
-  nextCam();
-  try { localStorage.setItem('cam', CAMS[camAt]); } catch {}
+  nextCam(); saveCam();
 });
 // Clicking the video would send later key presses to YouTube, so take the keyboard back
 addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.tagName === 'IFRAME') { document.activeElement.blur(); focus(); } }, 300));
