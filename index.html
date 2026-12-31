@@ -30,11 +30,14 @@ h1{font-size:clamp(26px,5.4vh,80px);font-weight:900}
 #next p{display:flex;gap:1em}
 #next strong{flex:none;font-weight:900;min-width:5.2em}
 #next span span{white-space:nowrap;margin-right:1.1em;display:inline-block}
-#wind{background:var(--snow);color:var(--ink);padding:1.1vh var(--pad) .9vh;display:grid;grid-template-columns:1.25fr repeat(12,minmax(0,1fr));gap:.4vw;font-size:clamp(14px,2.1vh,34px);line-height:1.15}
+#wind{background:var(--snow);color:var(--ink);padding:1.1vh var(--pad) .9vh;display:grid;grid-template-columns:1.25fr .34fr repeat(12,minmax(0,1fr)) .34fr;gap:.4vw;font-size:clamp(14px,2.1vh,34px);line-height:1.15}
 #wind .about{align-self:center;font-weight:600}
 #wind .about span{display:block;white-space:nowrap}
 #wind .about b{display:block;font-size:1.7em;font-weight:900}
 #wind .off{align-self:center;grid-column:2/-1;font-weight:600}
+#wind button{display:grid;place-items:center;padding:0;border:0;border-radius:.3em;background:var(--ink);color:#fff}
+#wind button.gone{visibility:hidden}
+#wind button svg{width:1.1em;height:1.6em}
 .hour{border-radius:.3em;padding:.45em .2em .25em;text-align:center;white-space:nowrap}
 .hour b{display:block;font-size:2em;font-weight:900;line-height:1.1}
 /* Colored by gust speed. No green here, because green means open lifts. */
@@ -48,7 +51,7 @@ button{font:inherit;color:inherit;background:none;border:2px solid;border-radius
 button:focus-visible{outline:3px solid var(--open);outline-offset:2px}
 :fullscreen button,.quiet button{display:none}
 [hidden]{display:none!important}
-@media(max-width:700px){h1,#clock{font-size:26px}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about,#wind .off{grid-column:1/-1}footer{flex-wrap:wrap}#status{flex:1 0 100%}}
+@media(max-width:700px){h1,#clock{font-size:26px}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about,#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}footer{flex-wrap:wrap}#status{flex:1 0 100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -72,6 +75,7 @@ const WIND = 'https://api.weather.gov/gridpoints/REV/57,17'; // National Weather
 const WIND_HOURS = 12;   // hours shown, starting with the current one
 const WIND_EVERY = 1800; // seconds between wind forecast refreshes (30 minutes)
 const WIND_RETRY = 300;  // seconds before trying again after a failed one
+const WIND_BACK = 60;    // seconds without a press before the strip returns to the current hour
 const WIND_STALE = 3;    // hours without a successful wind refresh before the forecast is hidden
 const GUSTS = [20, 35, 45, 58]; // mph where the color steps up; 45 and 58 are typical advisory and warning levels
 
@@ -235,6 +239,7 @@ function fit() {
 // ---- Hourly wind. Kept apart from the lifts, so a problem here never affects them ----
 const HOUR = 3600000;
 let wind = null, windGood = 0, windNext = 0, windBusy = false, windDrawn = 0;
+let windPage = 0, windBackAt = 0; // 0 starts at the current hour, 1 is the next 12 hours, and so on
 
 // The forecast comes as spans such as "2026-12-31T15:00:00+00:00/PT3H"; turn them into hour -> mph
 function byHour(series) {
@@ -267,20 +272,52 @@ async function checkWind() {
   drawWind();
 }
 
+const arrow = (label, path, step) => {
+  const b = make('button');
+  b.type = 'button'; b.setAttribute('aria-label', label);
+  b.innerHTML = `<svg viewBox="0 0 12 18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  b.onclick = () => turnWind(step);
+  return b;
+};
+const earlier = arrow('Earlier hours', 'M9 3 3 9l6 6', -1), later = arrow('Next 12 hours', 'M3 3l6 6-6 6', 1);
+
+// A page can be shown only if the forecast covers all of its hours
+const windHas = page => {
+  const first = Math.floor(Date.now() / HOUR) * HOUR + page * WIND_HOURS * HOUR;
+  return Array.from({length:WIND_HOURS}, (_, i) => first + i * HOUR).every(at => wind.speed.has(at) && wind.gust.has(at));
+};
+function turnWind(step) {
+  const page = windPage + step;
+  windBackAt = Date.now() + WIND_BACK * 1000;
+  if (!wind || page < 0 || (step > 0 && !windHas(page))) return;
+  windPage = page;
+  drawWind();
+}
+addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  if (e.key === 'ArrowRight') turnWind(1); else if (e.key === 'ArrowLeft') turnWind(-1);
+});
+
 function drawWind() {
   const now = Math.floor(Date.now() / HOUR) * HOUR, about = make('div', 'about');
   windDrawn = now;
   about.append(make('b', '', 'Wind'), make('span', '', 'mid-mountain'), make('span', '', 'forecast, mph'));
   const usable = wind && Date.now() - windGood < WIND_STALE * HOUR && wind.speed.has(now);
+  if (!usable || (windPage && !windHas(windPage))) windPage = 0;
+  const zone = {timeZone:'America/Los_Angeles'}, day = d => new Date(d).toLocaleDateString('en-US', {weekday:'short', ...zone});
   const cells = !usable ? [make('p', 'off', 'Hourly wind forecast isn\u2019t available right now')] : Array.from({length:WIND_HOURS}, (_, i) => {
-    const at = now + i * HOUR, speed = wind.speed.get(at), gust = wind.gust.get(at);
-    const label = i ? new Date(at).toLocaleTimeString('en-US', {hour:'numeric', timeZone:'America/Los_Angeles'}) : 'Now';
+    const at = now + (windPage * WIND_HOURS + i) * HOUR, speed = wind.speed.get(at), gust = wind.gust.get(at);
+    const label = at === now ? 'Now' : (day(at) === day(now) && at - now < 24 * HOUR ? '' : day(at) + ' ') + new Date(at).toLocaleTimeString('en-US', {hour:'numeric', ...zone});
     if (speed == null) { const c = make('div', 'hour'); c.append(label, make('b', '', '\u2013')); return c; }
     const top = Math.round(Math.max(speed, gust ?? 0)), c = make('div', 'hour w' + GUSTS.filter(g => top >= g).length);
     c.append(label, make('b', '', String(Math.round(speed))), gust == null ? '\u00a0' : 'gusts ' + Math.round(gust));
     return c;
   });
-  $('wind').replaceChildren(about, ...cells);
+  earlier.className = windPage ? '' : 'gone';
+  later.className = usable && windHas(windPage + 1) ? '' : 'gone';
+  const focused = document.activeElement;
+  $('wind').replaceChildren(about, ...(usable ? [earlier, ...cells, later] : cells));
+  if (focused === earlier || focused === later) focused.focus();
   $('wind').hidden = false;
   fit();
 }
@@ -292,6 +329,7 @@ function count() {
 const tick = () => {
   $('clock').textContent = time(Date.now());
   if (!checking && nextAt && Date.now() >= nextAt) check(); else count();
+  if (windPage && Date.now() >= windBackAt) { windPage = 0; drawWind(); }
   if (!windBusy && Date.now() >= windNext) checkWind();
   else if (windDrawn && (Math.floor(Date.now() / HOUR) * HOUR !== windDrawn)) drawWind(); // a new hour started
 };
