@@ -25,29 +25,29 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 .sign svg{width:1.2em;height:1.2em}
 .where{display:flex;flex-wrap:wrap;align-items:center;gap:.25em .6em;font-size:.5em;font-weight:600;margin-top:.25em}
 .new{display:inline-block;background:var(--stake);color:var(--ink);border-radius:.2em;padding:.16em .4em .06em;font-weight:800}
+.wait{background:#ffffff2e;border-radius:.2em;padding:.16em .4em .06em;font-weight:800;white-space:nowrap}
 #none{align-self:center;padding:0 var(--pad);font-size:clamp(32px,10vh,150px);font-weight:900;max-width:14em}
-#next{background:var(--snow);color:var(--ink);padding:1.7vh var(--pad) 1.3vh;font-size:clamp(17px,2.9vh,44px);font-weight:600;line-height:1.35}
+#next{background:#000;color:#fff;padding:1.7vh var(--pad) 1.3vh;font-size:clamp(17px,2.9vh,44px);font-weight:600;line-height:1.35}
 #next p{display:flex;gap:1em}
 #next strong{flex:none;font-weight:900;min-width:5.2em}
 #next span span{white-space:nowrap;margin-right:1.1em;display:inline-block}
-#wind{background:var(--snow);color:var(--ink);padding:1.1vh var(--pad) 1.5vh;display:grid;grid-template-columns:1.25fr .34fr repeat(12,minmax(0,1fr)) .34fr;gap:.4vw;font-size:clamp(14px,2.1vh,34px);line-height:1.15}
+#wind{background:#000;color:#fff;padding:1.1vh var(--pad) 1.5vh;display:grid;grid-template-columns:.95fr .34fr repeat(12,minmax(0,1fr)) .34fr;gap:.4vw;font-size:clamp(14px,2.1vh,34px);line-height:1.15}
 #wind .off{align-self:center;grid-column:1/-1;font-weight:600;padding:.6em 0}
 /* Each hour is a column: time, snow, wind. The label column uses the same row heights so everything lines up. */
 .hour,#wind .about{display:grid;grid-template-rows:1.25em 2em 3.9em;gap:.18em;white-space:nowrap}
 .hour{text-align:center}
 #wind .about{font-weight:600}
-#wind .about div{align-self:center}
-#wind .about b{font-size:1.5em;font-weight:900}
-#wind .about span{display:block}
-.snow{background:#fff;border-radius:.3em;display:flex;justify-content:center;align-items:baseline;gap:.2em;padding-top:.2em}
+#wind .about div{align-self:center;display:flex;align-items:center;gap:.4em}
+#wind .about svg{flex:none;width:1.9em;height:1.9em}
+.snow{background:#262b2e;border-radius:.3em;display:flex;justify-content:center;align-items:baseline;gap:.2em;padding-top:.2em}
 .snow b{font-size:1.5em;font-weight:900;line-height:1.1}
 .gale{border-radius:.3em;padding:.3em .2em 0}
 .gale b{display:block;font-size:2em;font-weight:900;line-height:1.1}
-#wind button{display:grid;place-items:center;padding:0;border:0;border-radius:.3em;background:var(--ink);color:#fff}
+#wind button{display:grid;place-items:center;padding:0;border:0;border-radius:.3em;background:#3b4246;color:#fff}
 #wind button.gone{visibility:hidden}
 #wind button svg{width:1.1em;height:1.6em}
 /* Colored by gust speed. No green here, because green means open lifts. */
-.w0{background:#cfe0ea}.w1{background:#ffe07a}.w2{background:#f79a3e}.w3{background:#c93426;color:#fff}.w4{background:#5b1d78;color:#fff}
+.w0,.w1,.w2{color:var(--ink)}.w0{background:#cfe0ea}.w1{background:#ffe07a}.w2{background:#f79a3e}.w3{background:#c93426;color:#fff}.w4{background:#7b2ba3;color:#fff}
 /* Status, sound notice and countdown, between the headline and the clock */
 #info{flex:1;font-size:clamp(14px,1.9vh,28px);font-weight:600;line-height:1.25;text-align:right}
 #info.bad{background:var(--stake);color:var(--ink);font-weight:800;border-radius:.4em;padding:.45em .8em .3em}
@@ -92,16 +92,29 @@ const time = d => new Date(d).toLocaleTimeString('en-US', {hour:'numeric', minut
 const parseDate = s => new Date(String(s).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); // -0800 becomes -08:00, for Safari
 const CABIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 4 21 1M12 3v5M5 8h14l1 6-2 7H6l-2-7zM4 14h16M12 8v6"/></svg>';
 
+const FLAKE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.2 3.6 12 6.4l2.8-2.8M9.2 20.4l2.8-2.8 2.8 2.8M3.3 10.6l3.8-1-1-3.8M20.7 13.4l-3.8 1 1 3.8M3.3 13.4l3.8 1-1 3.8M20.7 10.6l-3.8-1 1-3.8"/></svg>';
+const GUST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img"><path d="M2 8.5h11.5a3 3 0 1 0-2.8-4M2 12.5h17a3 3 0 1 1-2.8 4M2 16.5h8.5a2.6 2.6 0 1 1-2.4 3.5"/></svg>';
+
 let lifts = null, lastGood = 0, feedTime = null, failed = false, blocked = false, reason = '';
 addEventListener('securitypolicyviolation', e => { if (/mtnpowder/.test(e.blockedURI)) { blocked = true; draw(); } });
 let nextAt = 0, checking = false; // when the next refresh is due
 let before = null;            // ids open at the previous check
 const openedAt = new Map();   // id -> when this board saw it open
 
+// Minutes of waiting, or null. Mammoth has left this blank ("--") so far, so accept only a plain number of minutes.
+// 0 is ignored too: it could mean "no line" or "not filled in".
+function waitOf(l) {
+  for (const v of [l.WaitTime, l.WaitTimeString]) {
+    const m = /^\s*(\d{1,3})\s*(?:m|mins?|minutes?)?\.?\s*$/i.exec(v ?? '');
+    if (m && +m[1] > 0 && +m[1] <= 180) return +m[1];
+  }
+  return null;
+}
+
 function read(data) {
   const all = (data.MountainAreas || []).flatMap(a => (a.Lifts || []).map(l => ({
     id: l.Id, name: String(l.Name || '').trim(), area: a.Name,
-    status: String(l.StatusEnglish || l.Status || '').trim().toLowerCase(), label: String(l.Status || '').trim()
+    status: String(l.StatusEnglish || l.Status || '').trim().toLowerCase(), label: String(l.Status || '').trim(), wait: waitOf(l)
   })));
   if (!all.length) throw new Error('No lifts in the feed');
   return all;
@@ -203,6 +216,7 @@ function draw() {
     const li = make('li'), sign = make('span', 'sign'), text = make('span'), num = l.name.match(/\b\d+\b/);
     if (num) sign.append(make('b', '', num[0])); else sign.innerHTML = CABIN;
     const where = make('span', 'where', l.area);
+    if (!stale && l.wait) where.append(make('span', 'wait', l.wait + ' min wait'));
     if (!stale && Date.now() - (openedAt.get(l.id) || 0) < NEW_FOR * 60000) where.append(make('span', 'new', 'Just opened'));
     text.append(l.name.replace(/(\D)\s+\d+$/, (m, c) => /^(chair|lift)\s/i.test(l.name) ? m : c), where);
     li.append(sign, text);
@@ -313,9 +327,8 @@ addEventListener('keydown', e => {
 function drawWind() {
   const now = Math.floor(Date.now() / HOUR) * HOUR, about = make('div', 'about');
   windDrawn = now;
-  const snowName = make('div'), windName = make('div');
-  snowName.append(make('b', '', 'Snow'), ' cm/h');
-  windName.append(make('b', '', 'Wind'), ' mph', make('span', '', 'mid-mountain'));
+  const row = (icon, name, unit) => { const d = make('div'); d.innerHTML = icon; d.firstChild.setAttribute('aria-label', name); d.append(unit); return d; };
+  const snowName = row(FLAKE, 'Snow', 'cm/h'), windName = row(GUST, 'Wind, mid-mountain', 'mph');
   about.append(make('i'), snowName, windName);
   const usable = wind && Date.now() - windGood < WIND_STALE * HOUR && wind.speed.has(now);
   if (!usable || (windPage && !windHas(windPage))) windPage = 0;
