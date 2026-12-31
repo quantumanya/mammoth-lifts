@@ -52,25 +52,27 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 /* Colored by gust speed. No green here, because green means open lifts. */
 .w0,.w1,.w2{color:var(--ink)}.w0{background:#cfe0ea}.w1{background:#ffe07a}.w2{background:#f79a3e}.w3{background:#c93426;color:#fff}.w4{background:#7b2ba3;color:#fff}
 header{grid-area:head}#lifts,#none{grid-area:list}#next{grid-area:next}#wind{grid-area:wind}
-/* The webcam loads out of sight. Once it plays, body.cam splits the main area: lifts and what's expected on the left, and on
-   the right the webcam with the headline, clock, status and camera buttons under it. Without a webcam those go back across the top. */
+/* The webcam loads out of sight. Once it plays, body.cam splits the main area: headline, clock and lifts on the green
+   left; webcam, its buttons and what's expected on the gray right. Without a webcam everything uses the full width. */
+#side{display:contents}
 #cam{position:absolute;top:0;right:0;width:21vw;aspect-ratio:16/9;background:#000;opacity:0;pointer-events:none}
 #cam iframe{display:block;width:100%;height:100%;border:0}
-.cam{grid-template:'list cam' auto 'list head' minmax(0,1fr) 'next head' auto 'wind wind' auto/minmax(0,1fr) var(--cam)}
-.cam.many{--cam:44vw} /* a long list needs the width more */
-.cam #cam{position:static;grid-area:cam;width:auto;opacity:1;pointer-events:auto}
-.cam #lifts{padding-top:1.2vh;padding-right:1.6vw}
-.cam header{display:grid;grid-template-columns:auto auto;justify-content:space-between;align-content:center;gap:2.2vh 1.5vw;padding:1vh 1.6vw;background:#0003}
-.cam h1,.cam #clock{font-size:min(5.4vh,calc(var(--cam)*.062))}
-.cam h1{white-space:nowrap}.cam #clock{justify-self:end}
-.cam header:has(.bad) h1{font-size:min(4.4vh,calc(var(--cam)*.049))} /* the failure headlines are longer */
-.cam #next{padding-right:1.6vw}
 #cams{display:none}
-.cam #cams{grid-area:3/1/auto/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4em;font-size:min(2.1vh,calc(var(--cam)*.022))}
-#cams button{min-height:max(4.6vh,40px);padding:.15em .2em 0;border:0;background:#ffffff24;font-weight:700;white-space:nowrap}
+.cam{grid-template:'head side' auto 'list side' minmax(0,1fr) 'wind wind' auto/minmax(0,1fr) var(--cam)}
+.cam.many{--cam:44vw} /* a long list needs the width more */
+.cam #side{grid-area:side;display:flex;flex-direction:column;min-height:0;background:#2b3033}
+.cam #cam{position:static;flex:none;width:auto;opacity:1;pointer-events:auto}
+.cam #cams{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4em;padding:1.3vh 1.6vw;background:#1d2124;font-size:min(2.1vh,calc(var(--cam)*.022))}
+#cams button{min-height:max(4.6vh,40px);padding:.15em .2em 0;border:0;background:#454d52;font-weight:700;white-space:nowrap}
 #cams [aria-pressed=true]{background:#fff;color:var(--ink)}
+.cam #next{flex:1;min-height:0;overflow:hidden;align-items:flex-start;padding:1.5vh 1.6vw 1vh}
+.cam #lifts{padding-right:1.6vw}
+.cam header{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:.8vh 1.5vw;padding:1.8vh 1.6vw 1.4vh var(--pad)}
+.cam h1,.cam #clock{font-size:min(5.4vh,3.1vw)}
+.cam h1{white-space:nowrap}.cam #clock{justify-self:end}
+.cam header:has(.bad) h1{font-size:min(4.4vh,2.4vw)} /* the failure headlines are longer */
 .cam #none{font-size:min(9vh,5vw)}
-.cam #info{grid-area:2/1/auto/-1;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25em 1em;text-align:left;font-size:min(2.1vh,calc(var(--cam)*.024))}
+.cam #info{grid-area:2/1/auto/-1;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25em 1em;text-align:left;font-size:min(2.1vh,1.2vw)}
 .cam #info div{display:contents}
 .cam #count{grid-area:1/2;text-align:right}
 .cam #mute{grid-row:2;justify-self:start}
@@ -85,16 +87,19 @@ button{font:inherit;color:inherit;background:none;border:2px solid;border-radius
 button:focus-visible{outline:3px solid var(--stake);outline-offset:2px}
 :fullscreen #full{display:none}.quiet #full{visibility:hidden}
 [hidden]{display:none!important}
-@media(max-width:700px){.cam,.cam.many{grid-template:'head' auto 'cam' auto 'list' auto 'next' auto 'wind' auto/minmax(0,1fr)}.cam h1,.cam #clock{font-size:26px}.cam #info{font-size:14px}header{flex-wrap:wrap}h1{flex:1}h1,#clock{font-size:26px}#info{flex:1 0 100%;order:1;text-align:left}#info div{flex-wrap:wrap;justify-content:flex-start}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about{grid-column:1/-1;display:flex;gap:1.5em}#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}}
+@media(max-width:700px){.cam,.cam.many{grid-template:'head' auto 'side' auto 'list' auto 'wind' auto/minmax(0,1fr)}.cam h1,.cam #clock{font-size:26px}.cam #info{font-size:14px}header{flex-wrap:wrap}h1{flex:1}h1,#clock{font-size:26px}#info{flex:1 0 100%;order:1;text-align:left}#info div{flex-wrap:wrap;justify-content:flex-start}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}#wind{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}#wind .about{grid-column:1/-1;display:flex;gap:1.5em}#wind .off{grid-column:1/-1}#wind button{grid-column:span 2;order:1;min-height:44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body class="idle">
-<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound off: click or press F</span><span id="count"></span></div></div><time id="clock"></time><div id="cams" role="group" aria-label="Choose a webcam"></div></header>
-<div id="cam" aria-label="Live Mammoth webcam"><div id="player"></div></div>
+<header><h1 id="title" aria-live="polite">Checking the lifts</h1><div id="info"><span id="status">Contacting Mammoth</span><div><span id="mute" hidden>Sound off: click or press F</span><span id="count"></span></div></div><time id="clock"></time></header>
 <ul id="lifts"></ul>
 <p id="none" hidden>No lifts are open right now</p>
+<div id="side">
+<div id="cam" aria-label="Live Mammoth webcam"><div id="player"></div></div>
+<div id="cams" role="group" aria-label="Choose a webcam"></div>
 <section id="next"><div id="later"></div><button id="full" type="button">Full screen</button></section>
+</div>
 <section id="wind" aria-label="Hourly snow and wind forecast" hidden></section>
 
 <script>
@@ -209,7 +214,7 @@ function chime(ac, sound, at) {
 
 // Browsers keep a page silent until someone clicks or presses a key, so say so on screen until then
 const Audio = window.AudioContext || window.webkitAudioContext, audio = Audio ? new Audio() : null;
-const soundState = () => { $('mute').hidden = !audio || audio.state === 'running'; };
+const soundState = () => { const was = $('mute').hidden; $('mute').hidden = !audio || audio.state === 'running'; if (was !== $('mute').hidden) fit(); };
 const unlock = () => { if (audio && audio.state !== 'running') audio.resume().catch(() => {}); };
 if (audio) {
   audio.onstatechange = soundState;
@@ -285,6 +290,10 @@ function draw() {
 
 // Pick the column count and type size that make the lift names as large as the screen allows
 function fit() {
+  // Under the webcam the expected lifts have a fixed space, so a long list gets smaller text
+  const next = $('next');
+  next.style.fontSize = '';
+  for (let size = parseFloat(getComputedStyle(next).fontSize); size > 11 && next.scrollHeight > next.clientHeight + 1;) next.style.fontSize = --size + 'px';
   const ul = $('lifts'), items = [...ul.children];
   if (!items.length || innerWidth <= 700) return;
   const fits = () => items.every(li => li.scrollHeight <= li.clientHeight + 1 && li.scrollWidth <= li.clientWidth + 1 && li.lastChild.offsetHeight <= li.clientHeight * .94);
