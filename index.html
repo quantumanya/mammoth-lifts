@@ -2,14 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mammoth lifts open now</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;800;900&display=swap">
 <style>
 /* Green field = lifts you can ride. Slate field = nothing open, or the data is too old to trust. */
-:root{--cam:50vw;--open:#08663b;--idle:#33424d;--snow:#f3f7f6;--ink:#12231c;--stake:#ffc629;--pad:clamp(16px,2.6vw,64px)}
+:root{--cam:55vw;--open:#08663b;--idle:#33424d;--snow:#f3f7f6;--ink:#12231c;--stake:#ffc629;--pad:clamp(16px,2.6vw,64px)}
+/* The board runs under an iPad's status bar and home bar; only the headline and the forecast text keep clear of them */
+html{background:#000}
+body{padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+body>header{margin-top:env(safe-area-inset-top,0px)}
+body>#wind{padding-bottom:max(1.5vh,calc(env(safe-area-inset-bottom,0px)*.7))}
 *{box-sizing:border-box;min-width:0;margin:0}
 body{height:100vh;height:100dvh;display:grid;position:relative;grid-template:'head' auto 'list' minmax(0,1fr) 'next' auto 'wind' auto/minmax(0,1fr);background:var(--open);color:#fff;
   font-family:Overpass,"Highway Gothic","Arial Narrow",Arial,sans-serif;font-weight:800;line-height:1.1;overflow:hidden;transition:background-color .6s}
@@ -25,7 +30,9 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 .sign svg{width:1.2em;height:1.2em}
 .where{display:flex;flex-wrap:wrap;align-items:center;gap:.25em .6em;font-size:.5em;font-weight:600;margin-top:.25em}
 .new{display:inline-block;background:var(--stake);color:var(--ink);border-radius:.2em;padding:.16em .4em .06em;font-weight:800}
-.wait{background:#ffffff2e;border-radius:.2em;padding:.16em .4em .06em;font-weight:800;white-space:nowrap}
+.wait{color:var(--ink);border-radius:.2em;padding:.16em .4em .06em;font-weight:800;white-space:nowrap}
+/* Short, medium and long waits */
+.short{background:#c4f5d3}.medium{background:#ff9f40}.long{background:#d3302a;color:#fff}
 #none{align-self:center;padding:0 var(--pad);font-size:clamp(32px,10vh,150px);font-weight:900;max-width:14em}
 #next{background:#2b3033;color:#fff;padding:1.7vh var(--pad) 1.3vh;font-size:clamp(15px,2.4vh,36px);font-weight:600;line-height:1.35}
 #next{display:flex;align-items:center;gap:1em}#later{flex:1}#next p{display:flex;gap:1em}
@@ -59,7 +66,7 @@ header{grid-area:head}#lifts,#none{grid-area:list}#next{grid-area:next}#wind{gri
 #cam iframe{display:block;width:100%;height:100%;border:0}
 #cams{display:none}
 .cam{grid-template:'head side' auto 'list side' minmax(0,1fr) 'wind wind' auto/minmax(0,1fr) var(--cam)}
-.cam.many{--cam:44vw} /* a long list needs the width more */
+.cam.many{--cam:48vw} /* a long list needs the width more */
 .cam #side{grid-area:side;display:flex;flex-direction:column;min-height:0;background:#2b3033}
 .cam #cam{position:static;flex:none;width:auto;opacity:1;pointer-events:auto}
 .cam #cams{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4em;padding:1.3vh 1.6vw;background:#1d2124;font-size:min(2.1vh,calc(var(--cam)*.022))}
@@ -68,14 +75,18 @@ header{grid-area:head}#lifts,#none{grid-area:list}#next{grid-area:next}#wind{gri
 .cam #next{flex:1;min-height:0;overflow:hidden;align-items:flex-start;padding:1.5vh 1.6vw 1vh}
 .cam #lifts{padding-right:1.6vw}
 .cam header{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:.8vh 1.5vw;padding:1.8vh 1.6vw 1.4vh var(--pad)}
-.cam h1,.cam #clock{font-size:min(5.4vh,3.1vw)}
+.cam h1,.cam #clock{font-size:min(5.4vh,2.9vw)}
 .cam h1{white-space:nowrap}.cam #clock{justify-self:end}
-.cam header:has(.bad) h1{font-size:min(4.4vh,2.4vw)} /* the failure headlines are longer */
+.cam header:has(.bad) h1{font-size:min(4.4vh,2.3vw)} /* the failure headlines are longer */
 .cam #none{font-size:min(9vh,5vw)}
-.cam #info{grid-area:2/1/auto/-1;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25em 1em;text-align:left;font-size:min(2.1vh,1.2vw)}
+.cam #info{grid-area:2/1/auto/-1;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.25em 1em;text-align:left;font-size:min(2.1vh,1.1vw)}
 .cam #info div{display:contents}
 .cam #count{grid-area:1/2;text-align:right}
 .cam #mute{grid-row:2;justify-self:start}
+/* In full screen an iPad puts its own X over the top left corner, so the headline moves right of it */
+.corner h1{margin-left:calc(92px - var(--pad))}
+.corner.cam h1,.corner.cam #clock{font-size:min(5.4vh,2.6vw)}
+.corner.cam header:has(.bad) h1{font-size:min(4.4vh,2.1vw)}
 /* Status, sound notice and countdown, between the headline and the clock */
 #info{flex:1;font-size:clamp(14px,1.9vh,28px);font-weight:600;line-height:1.25;text-align:right}
 #info.bad{background:var(--stake);color:var(--ink);font-weight:800;border-radius:.4em;padding:.45em .8em .3em}
@@ -110,6 +121,7 @@ const EVERY = 60;        // seconds between refreshes (1 minute)
 const RETRY = 60;        // seconds before trying again after a failed refresh
 const STALE = 12;        // minutes without a successful check before the board stops looking "live"
 const NEW_FOR = 15;      // minutes to keep the "Just opened" tag
+const WAITS = [5, 15];   // minutes: up to 5 is a short wait, 15 or more a long one
 const WIND = 'https://api.weather.gov/gridpoints/REV/57,17'; // National Weather Service forecast for Mammoth, about 9,900 ft
 const WIND_HOURS = 12;   // hours shown, starting with the current one
 const WIND_EVERY = 1800; // seconds between wind forecast refreshes (30 minutes)
@@ -264,7 +276,7 @@ function draw() {
     const li = make('li'), sign = make('span', 'sign'), text = make('span'), num = l.name.match(/\b\d+\b/);
     if (num) sign.append(make('b', '', num[0])); else sign.innerHTML = CABIN;
     const where = make('span', 'where', l.area);
-    if (!stale && l.wait) where.append(make('span', 'wait', l.wait + ' min wait'));
+    if (!stale && l.wait) where.append(make('span', 'wait ' + (l.wait <= WAITS[0] ? 'short' : l.wait < WAITS[1] ? 'medium' : 'long'), l.wait + ' min wait'));
     if (!stale && Date.now() - (openedAt.get(l.id) || 0) < NEW_FOR * 60000) where.append(make('span', 'new', 'Just opened'));
     text.append(l.name.replace(/(\D)\s+\d+$/, (m, c) => /^(chair|lift)\s/i.test(l.name) ? m : c), where);
     li.append(sign, text);
@@ -481,6 +493,10 @@ addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.ta
 // Full screen, hidden cursor, and keeping the display awake
 const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
 $('full').onclick = full;
+addEventListener('fullscreenchange', () => {
+  document.body.classList.toggle('corner', !!document.fullscreenElement && navigator.maxTouchPoints > 1 && /iPad|Mac/.test(navigator.userAgent));
+  fit();
+});
 addEventListener('keydown', e => { if (e.key === 'f' && !e.metaKey && !e.ctrlKey) full(); });
 let idle; const wake = () => { document.body.classList.remove('quiet'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('quiet'), 8000); };
 addEventListener('mousemove', wake); addEventListener('keydown', wake); addEventListener('touchstart', wake); wake();
