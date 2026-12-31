@@ -143,6 +143,16 @@ function announce(opened, closed) {
   if (closed) chime(audio, CLOSED, at);
 }
 
+// Test keys: O plays the opening sound, C the closing one. The lifts on screen don't change.
+let testEnds = 0;
+addEventListener('keydown', async e => {
+  const key = e.key.toLowerCase();
+  if (!audio || e.repeat || e.metaKey || e.ctrlKey || e.altKey || (key !== 'o' && key !== 'c')) return;
+  if (audio.state !== 'running') await audio.resume().catch(() => {});
+  if (audio.state !== 'running' || audio.currentTime < testEnds) return; // let one test finish before the next
+  testEnds = chime(audio, key === 'o' ? OPENED : CLOSED, audio.currentTime + .05);
+});
+
 function draw() {
   const stale = Date.now() - lastGood > STALE * 60000;
   const foot = $('foot');
