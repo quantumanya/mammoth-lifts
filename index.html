@@ -27,7 +27,7 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 .new{display:inline-block;background:var(--stake);color:var(--ink);border-radius:.2em;padding:.16em .4em .06em;font-weight:800}
 .wait{background:#ffffff2e;border-radius:.2em;padding:.16em .4em .06em;font-weight:800;white-space:nowrap}
 #none{align-self:center;padding:0 var(--pad);font-size:clamp(32px,10vh,150px);font-weight:900;max-width:14em}
-#next{background:#000;color:#fff;padding:1.7vh var(--pad) 1.3vh;font-size:clamp(17px,2.9vh,44px);font-weight:600;line-height:1.35}
+#next{background:#2b3033;color:#fff;padding:1.7vh var(--pad) 1.3vh;font-size:clamp(17px,2.9vh,44px);font-weight:600;line-height:1.35}
 #next p{display:flex;gap:1em}
 #next strong{flex:none;font-weight:900;min-width:5.2em}
 #next span span{white-space:nowrap;margin-right:1.1em;display:inline-block}
@@ -40,6 +40,7 @@ h1{flex:none;font-size:clamp(26px,5.4vh,80px);font-weight:900}
 #wind .about div{align-self:center;display:flex;align-items:center;gap:.4em}
 #wind .about svg{flex:none;width:1.9em;height:1.9em}
 .snow{background:#262b2e;border-radius:.3em;display:flex;justify-content:center;align-items:baseline;gap:.2em;padding-top:.2em}
+.snow.falling{color:var(--ink)}
 .snow b{font-size:1.5em;font-weight:900;line-height:1.1}
 .gale{border-radius:.3em;padding:.3em .2em 0}
 .gale b{display:block;font-size:2em;font-weight:900;line-height:1.1}
@@ -84,7 +85,9 @@ const WIND_EVERY = 1800; // seconds between wind forecast refreshes (30 minutes)
 const WIND_RETRY = 300;  // seconds before trying again after a failed one
 const WIND_BACK = 60;    // seconds without a press before the strip returns to the current hour
 const WIND_STALE = 3;    // hours without a successful wind refresh before the forecast is hidden
-const GUSTS = [20, 35, 45, 58]; // mph where the color steps up; 45 and 58 are typical advisory and warning levels
+const GUSTS = [32, 56, 72, 93]; // km/h where the color steps up; 72 and 93 (45 and 58 mph) are typical advisory and warning levels
+const SNOW_TOP = 5;      // cm per hour that gets the full pink; less snow shades back through lavender to light blue
+const SNOW_COLORS = [[191, 230, 255], [214, 200, 255], [255, 158, 203]]; // light blue, lavender, pink
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -275,7 +278,7 @@ function byHour(series, units, isTotal) {
   }
   return hours;
 }
-const MPH = {'km_h-1':.621371, 'm_s-1':2.23694}, CM = {mm:.1, cm:1, m:100};
+const KMH = {'km_h-1':1, 'm_s-1':3.6}, CM = {mm:.1, cm:1, m:100};
 
 async function checkWind() {
   if (windBusy) return;
@@ -289,7 +292,7 @@ async function checkWind() {
     if (!(Date.now() - Date.parse(p.updateTime) < 24 * HOUR)) throw new Error('Forecast is over a day old');
     let snow = new Map();
     try { snow = byHour(p.snowfallAmount, CM, true); } catch (e) { console.warn('Snow forecast unreadable:', e.message); } // wind still shows
-    wind = {speed:byHour(p.windSpeed, MPH), gust:byHour(p.windGust, MPH), snow};
+    wind = {speed:byHour(p.windSpeed, KMH), gust:byHour(p.windGust, KMH), snow};
     windGood = Date.now(); good = true;
   } catch (e) { console.warn('Wind check failed:', e.message); }
   clearTimeout(t);
@@ -324,11 +327,16 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') turnWind(1); else if (e.key === 'ArrowLeft') turnWind(-1);
 });
 
+function snowColor(cm) {
+  const at = Math.min(cm / SNOW_TOP, 1) * (SNOW_COLORS.length - 1), i = Math.min(Math.floor(at), SNOW_COLORS.length - 2);
+  return `rgb(${SNOW_COLORS[i].map((from, c) => Math.round(from + (SNOW_COLORS[i + 1][c] - from) * (at - i))).join(', ')})`;
+}
+
 function drawWind() {
   const now = Math.floor(Date.now() / HOUR) * HOUR, about = make('div', 'about');
   windDrawn = now;
   const row = (icon, name, unit) => { const d = make('div'); d.innerHTML = icon; d.firstChild.setAttribute('aria-label', name); d.append(unit); return d; };
-  const snowName = row(FLAKE, 'Snow', 'cm/h'), windName = row(GUST, 'Wind, mid-mountain', 'mph');
+  const snowName = row(FLAKE, 'Snow', 'cm/h'), windName = row(GUST, 'Wind, mid-mountain', 'km/h');
   about.append(make('i'), snowName, windName);
   const usable = wind && Date.now() - windGood < WIND_STALE * HOUR && wind.speed.has(now);
   if (!usable || (windPage && !windHas(windPage))) windPage = 0;
@@ -339,6 +347,7 @@ function drawWind() {
     const c = make('div', 'hour'), snowBox = make('div', 'snow'), cm = wind.snow.get(at);
     const top = Math.round(Math.max(speed ?? 0, gust ?? 0)), windBox = make('div', 'gale' + (speed == null ? '' : ' w' + GUSTS.filter(g => top >= g).length));
     snowBox.append(make('b', '', cm == null ? '\u2013' : cm < .05 ? '0' : cm < 9.95 ? cm.toFixed(1) : String(Math.round(cm))));
+    if (cm >= .05) { snowBox.classList.add('falling'); snowBox.style.background = snowColor(cm); } // no snow stays dark
     windBox.append(make('b', '', speed == null ? '\u2013' : String(Math.round(speed))), gust == null ? '' : 'gusts ' + Math.round(gust));
     c.append(make('div', '', label), snowBox, windBox);
     return c;
