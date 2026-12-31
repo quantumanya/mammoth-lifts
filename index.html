@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mammoth lifts open now</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;800;900&display=swap">
+<style>
+/* Green field = lifts you can ride. Slate field = nothing open, or the data is too old to trust. */
+:root{--open:#08663b;--idle:#33424d;--snow:#f3f7f6;--ink:#12231c;--stake:#ffc629;--pad:clamp(16px,2.6vw,64px)}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;background:var(--open);color:#fff;
+  font-family:Overpass,"Highway Gothic","Arial Narrow",Arial,sans-serif;font-weight:800;line-height:1.1;overflow:hidden;transition:background-color .6s}
+body.idle{background:var(--idle)}
+body.quiet{cursor:none}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:1em;padding:2.6vh var(--pad) 2vh}
+h1{font-size:clamp(26px,5.4vh,80px);font-weight:900}
+#clock{font-size:clamp(22px,5.4vh,80px);white-space:nowrap;font-variant-numeric:tabular-nums}
+#lifts{list-style:none;padding:0 var(--pad);display:grid;column-gap:var(--pad);grid-auto-rows:minmax(0,1fr)}
+#lifts li{display:flex;align-items:center;gap:.45em;border-top:2px solid #ffffff4d;overflow:hidden}
+.sign{flex:none;width:1.75em;height:1.75em;border-radius:.22em;background:#fff;color:var(--open);display:grid;place-items:center;font-weight:900}
+.sign b{font-size:1.15em;line-height:1;transform:translateY(.05em)}
+.sign svg{width:1.2em;height:1.2em}
+.where{display:flex;flex-wrap:wrap;align-items:center;gap:.25em .6em;font-size:.5em;font-weight:600;margin-top:.25em}
+.new{display:inline-block;background:var(--stake);color:var(--ink);border-radius:.2em;padding:.16em .4em .06em;font-weight:800}
+#none{align-self:center;padding:0 var(--pad);font-size:clamp(32px,10vh,150px);font-weight:900;max-width:14em}
+#next{background:var(--snow);color:var(--ink);padding:1.7vh var(--pad) 1.3vh;font-size:clamp(17px,2.9vh,44px);font-weight:600;line-height:1.35}
+#next p{display:flex;gap:1em}
+#next strong{flex:none;font-weight:900;min-width:5.2em}
+#next span span{white-space:nowrap;margin-right:1.1em;display:inline-block}
+footer{background:var(--snow);color:#3d5048;padding:.6vh var(--pad) 1.4vh;font-size:clamp(14px,1.9vh,28px);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:1em}
+footer.bad{background:var(--stake);color:var(--ink);font-weight:800;padding-top:1.4vh}
+#status{flex:1}
+#count{font-size:1.35em;font-weight:800;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:2px solid;border-radius:.3em;padding:.35em .7em .2em;cursor:pointer}
+button:focus-visible{outline:3px solid var(--open);outline-offset:2px}
+:fullscreen button,.quiet button{display:none}
+[hidden]{display:none!important}
+@media(max-width:700px){h1,#clock{font-size:26px}body{height:auto;min-height:100dvh;overflow:auto}#lifts{font-size:24px!important;grid-template-columns:1fr!important;grid-auto-rows:auto}#lifts li{padding:12px 0}#next p{display:block}#next strong{display:block}footer{flex-wrap:wrap}#status{flex:1 0 100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body class="idle">
+<header><h1 id="title" aria-live="polite">Checking the lifts</h1><time id="clock"></time></header>
+<ul id="lifts"></ul>
+<p id="none" hidden>No lifts are open right now</p>
+<section id="next" hidden></section>
+<footer id="foot"><span id="status">Contacting Mammoth</span><button id="full" type="button">Full screen</button><span id="count"></span></footer>
+
+<script>
+{
+// ---- Settings ----
+const FEED = 'https://www.mtnpowder.com/feed?resortId=60'; // the feed behind Mammoth's own Mountain Report page
+const EVERY = 300;       // seconds between refreshes (5 minutes)
+const RETRY = 60;        // seconds before trying again after a failed refresh
+const STALE = 12;        // minutes without a successful check before the board stops looking "live"
+const NEW_FOR = 15;      // minutes to keep the "Just opened" tag
+
+const $ = id => document.getElementById(id);
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const time = d => new Date(d).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', timeZone:'America/Los_Angeles'});
+const parseDate = s => new Date(String(s).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); // -0800 becomes -08:00, for Safari
+const CABIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 4 21 1M12 3v5M5 8h14l1 6-2 7H6l-2-7zM4 14h16M12 8v6"/></svg>';
+
+let lifts = null, lastGood = 0, feedTime = null, failed = false, blocked = false, reason = '';
+addEventListener('securitypolicyviolation', e => { if (/mtnpowder/.test(e.blockedURI)) { blocked = true; draw(); } });
+let nextAt = 0, checking = false; // when the next refresh is due
+let before = null;            // ids open at the previous check
+const openedAt = new Map();   // id -> when this board saw it open
+
+function read(data) {
+  const all = (data.MountainAreas || []).flatMap(a => (a.Lifts || []).map(l => ({
+    id: l.Id, name: String(l.Name || '').trim(), area: a.Name,
+    status: String(l.StatusEnglish || l.Status || '').trim().toLowerCase(), label: String(l.Status || '').trim()
+  })));
+  if (!all.length) throw new Error('No lifts in the feed');
+  return all;
+}
+
+async function check() {
+  if (checking) return;
+  checking = true; count();
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
+  try {
+    const r = await fetch(FEED, {cache:'no-store', credentials:'omit', signal:stop.signal});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    lifts = read(data);
+    const d = parseDate(data.LastUpdate);
+    feedTime = isNaN(d) ? null : d;
+    const now = new Set(lifts.filter(l => l.status === 'open').map(l => l.id));
+    if (before) for (const id of now) if (!before.has(id)) openedAt.set(id, Date.now());
+    for (const id of openedAt.keys()) if (!now.has(id)) openedAt.delete(id);
+    before = now; lastGood = Date.now(); failed = false;
+  } catch (e) { failed = true; reason = e.name === 'AbortError' ? 'timed out' : e.message; console.warn('Lift check failed:', e.message); }
+  clearTimeout(t);
+  nextAt = Date.now() + (!failed ? EVERY : lifts ? RETRY : 10) * 1000;
+  checking = false;
+  draw(); count();
+}
+
+function draw() {
+  const stale = Date.now() - lastGood > STALE * 60000;
+  const foot = $('foot');
+  if (!lifts) {
+    const preview = failed && (blocked || self !== top);
+    $('title').textContent = preview ? 'This is only a preview' : failed ? 'Can\u2019t reach Mammoth\u2019s lift status' : 'Checking the lifts';
+    $('none').hidden = !preview;
+    if (preview) $('none').textContent = 'Download this file and open it in Chrome or Safari to see live lifts';
+    $('status').textContent = preview ? 'Previews can\u2019t load live data.' : failed ? `Trying again every 10 seconds. ${navigator.onLine ? 'This device is online, but the request failed: ' + reason : 'This device is offline. Check the Wi-Fi.'}` : 'Contacting Mammoth';
+    foot.classList.toggle('bad', failed);
+    return;
+  }
+  const open = lifts.filter(l => l.status === 'open');
+  $('title').textContent = stale ? 'Lift status is out of date' : `${open.length} of ${lifts.length} lifts open`;
+  document.body.classList.toggle('idle', stale || !open.length);
+  $('none').hidden = open.length > 0;
+  $('none').textContent = 'No lifts are open right now';
+  $('lifts').hidden = !open.length;
+
+  $('lifts').replaceChildren(...open.map(l => {
+    const li = make('li'), sign = make('span', 'sign'), text = make('span'), num = l.name.match(/\b\d+\b/);
+    if (num) sign.append(make('b', '', num[0])); else sign.innerHTML = CABIN;
+    const where = make('span', 'where', l.area);
+    if (!stale && Date.now() - (openedAt.get(l.id) || 0) < NEW_FOR * 60000) where.append(make('span', 'new', 'Just opened'));
+    text.append(l.name.replace(/(\D)\s+\d+$/, (m, c) => /^(chair|lift)\s/i.test(l.name) ? m : c), where);
+    li.append(sign, text);
+    return li;
+  }));
+
+  // Everything that is neither open nor closed: expected, on hold, and so on
+  const groups = new Map();
+  for (const l of lifts) if (l.status !== 'open' && l.status !== 'closed' && l.label) groups.set(l.label, [...(groups.get(l.label) || []), l.name]);
+  $('next').hidden = !groups.size;
+  $('next').replaceChildren(...[...groups].map(([label, names]) => {
+    const p = make('p'), list = make('span');
+    list.append(...names.flatMap(n => [make('span', '', n), ' ']));
+    p.append(make('strong', '', label), list);
+    return p;
+  }));
+
+  foot.classList.toggle('bad', failed);
+  $('status').textContent = failed
+    ? `Connection lost. Showing lift status from ${time(lastGood)}. Trying again every minute.`
+    : `Checked ${time(lastGood)}` + (feedTime ? `. Mammoth last updated its report ${time(feedTime)}` : '');
+  fit();
+}
+
+// Pick the column count and type size that make the lift names as large as the screen allows
+function fit() {
+  const ul = $('lifts'), items = [...ul.children];
+  if (!items.length || innerWidth <= 700) return;
+  const fits = () => items.every(li => li.scrollHeight <= li.clientHeight + 1 && li.scrollWidth <= li.clientWidth + 1 && li.lastChild.offsetHeight <= li.clientHeight * .94);
+  let best = {size:0, cols:1};
+  for (let cols = 1; cols <= Math.min(6, items.length); cols++) {
+    ul.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+    let lo = 8, hi = innerHeight * .2;
+    for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; ul.style.fontSize = mid + 'px'; fits() ? lo = mid : hi = mid; }
+    if (lo > best.size * 1.02) best = {size:lo, cols};
+  }
+  ul.style.gridTemplateColumns = `repeat(${best.cols},minmax(0,1fr))`;
+  ul.style.fontSize = best.size + 'px';
+}
+
+function count() {
+  const left = Math.max(0, Math.ceil((nextAt - Date.now()) / 1000));
+  $('count').textContent = checking ? 'Refreshing now' : `Next refresh in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+}
+const tick = () => {
+  $('clock').textContent = time(Date.now());
+  if (!checking && nextAt && Date.now() >= nextAt) check(); else count();
+};
+check(); tick(); setInterval(tick, 1000);
+addEventListener('resize', fit);
+addEventListener('online', check);
+document.fonts?.ready.then(fit);
+
+// Full screen, hidden cursor, and keeping the display awake
+const full = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
+$('full').onclick = full;
+addEventListener('keydown', e => { if (e.key === 'f' && !e.metaKey && !e.ctrlKey) full(); });
+let idle; const wake = () => { document.body.classList.remove('quiet'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('quiet'), 8000); };
+addEventListener('mousemove', wake); addEventListener('keydown', wake); addEventListener('touchstart', wake); wake();
+const awake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {}); };
+awake(); document.addEventListener('visibilitychange', () => { awake(); if (document.visibilityState === 'visible') check(); });
+}
+</script>
+</body>
+</html>
