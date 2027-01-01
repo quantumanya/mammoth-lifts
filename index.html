@@ -122,6 +122,8 @@ const RETRY = 60;        // seconds before trying again after a failed refresh
 const STALE = 12;        // minutes without a successful check before the board stops looking "live"
 const NEW_FOR = 15;      // minutes to keep the "Just opened" tag
 const WAITS = [5, 15];   // minutes: up to 5 is a short wait, 15 or more a long one
+const WAIT_FEED = '/api/waits'; // wait times as the Ikon app shows them, from api/waits.js on the same site
+const WAIT_STALE = 10;   // minutes after which a lift's wait time is too old to show
 const WIND = 'https://api.weather.gov/gridpoints/REV/57,17'; // National Weather Service forecast for Mammoth, about 9,900 ft
 const WIND_HOURS = 12;   // hours shown, starting with the current one
 const WIND_EVERY = 1800; // seconds between wind forecast refreshes (30 minutes)
@@ -154,20 +156,42 @@ const CABIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const FLAKE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.2 3.6 12 6.4l2.8-2.8M9.2 20.4l2.8-2.8 2.8 2.8M3.3 10.6l3.8-1-1-3.8M20.7 13.4l-3.8 1 1 3.8M3.3 13.4l3.8 1-1 3.8M20.7 10.6l-3.8-1 1-3.8"/></svg>';
 const GUST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img"><path d="M2 8.5h11.5a3 3 0 1 0-2.8-4M2 12.5h17a3 3 0 1 1-2.8 4M2 16.5h8.5a2.6 2.6 0 1 1-2.4 3.5"/></svg>';
 
-let lifts = null, lastGood = 0, feedTime = null, failed = false, blocked = false, reason = '';
+let lifts = null, ikon = null, lastGood = 0, feedTime = null, failed = false, blocked = false, reason = '';
 addEventListener('securitypolicyviolation', e => { if (/mtnpowder/.test(e.blockedURI)) { blocked = true; draw(); } });
 let nextAt = 0, checking = false; // when the next refresh is due
 let before = null;            // ids open at the previous check
 const openedAt = new Map();   // id -> when this board saw it open
 
-// Minutes of waiting, or null. Mammoth has left this blank ("--") so far, so accept only a plain number of minutes.
+// A wait is {min, text}: minutes, for its color, and what the sign says.
+// Mammoth's own feed has left this blank ("--") so far, so accept only a plain number of minutes.
 // 0 is ignored too: it could mean "no line" or "not filled in".
 function waitOf(l) {
   for (const v of [l.WaitTime, l.WaitTimeString]) {
     const m = /^\s*(\d{1,3})\s*(?:m|mins?|minutes?)?\.?\s*$/i.exec(v ?? '');
-    if (m && +m[1] > 0 && +m[1] <= 180) return +m[1];
+    if (m && +m[1] > 0 && +m[1] <= 180) return {min:+m[1], text:m[1] + ' min wait'};
   }
   return null;
+}
+
+// The Ikon app's wait for a lift, such as "5-10 min wait", or null. Only for lifts it also calls open
+// (status 1), and only if updated in the last WAIT_STALE minutes: the app's file refreshes every minute.
+function ikonWait(id) {
+  const w = ikon?.[id];
+  if (!w || w.status !== 1 || !(w.seconds > 0 && w.seconds <= 3 * 3600)) return null;
+  if (!(Date.now() - Date.parse(w.modified) < WAIT_STALE * 60000)) return null;
+  const text = String(w.text || '').trim();
+  return /^\d{1,3}\s*(?:-\s*\d{1,3}|\+)?\s*min/i.test(text) ? {min:w.seconds / 60, text} : null;
+}
+
+// Kept apart from the lift check: if the wait times can't load, the lifts still show, just without waits
+async function checkIkon() {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
+  try {
+    const r = await fetch(WAIT_FEED, {cache:'no-store', credentials:'omit', signal:stop.signal});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return (await r.json()).lifts || null;
+  } catch (e) { console.warn('Wait times failed:', e.message); return null; }
+  finally { clearTimeout(t); }
 }
 
 function read(data) {
@@ -182,6 +206,7 @@ function read(data) {
 async function check() {
   if (checking) return;
   checking = true; count();
+  const waits = checkIkon();
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
   try {
     const r = await fetch(FEED, {cache:'no-store', credentials:'omit', signal:stop.signal});
@@ -202,6 +227,7 @@ async function check() {
     before = now; lastGood = Date.now(); failed = false;
   } catch (e) { failed = true; reason = e.name === 'AbortError' ? 'timed out' : e.message; console.warn('Lift check failed:', e.message); }
   clearTimeout(t);
+  ikon = await waits;
   nextAt = Date.now() + (!failed ? EVERY : lifts ? RETRY : 10) * 1000;
   checking = false;
   draw(); count();
@@ -276,7 +302,8 @@ function draw() {
     const li = make('li'), sign = make('span', 'sign'), text = make('span'), num = l.name.match(/\b\d+\b/);
     if (num) sign.append(make('b', '', num[0])); else sign.innerHTML = CABIN;
     const where = make('span', 'where', l.area);
-    if (!stale && l.wait) where.append(make('span', 'wait ' + (l.wait <= WAITS[0] ? 'short' : l.wait < WAITS[1] ? 'medium' : 'long'), l.wait + ' min wait'));
+    const wait = l.wait || ikonWait(l.id);
+    if (!stale && wait) where.append(make('span', 'wait ' + (wait.min <= WAITS[0] ? 'short' : wait.min < WAITS[1] ? 'medium' : 'long'), wait.text));
     if (!stale && Date.now() - (openedAt.get(l.id) || 0) < NEW_FOR * 60000) where.append(make('span', 'new', 'Just opened'));
     text.append(l.name.replace(/(\D)\s+\d+$/, (m, c) => /^(chair|lift)\s/i.test(l.name) ? m : c), where);
     li.append(sign, text);
